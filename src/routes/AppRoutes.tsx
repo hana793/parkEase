@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AdminLayout from '../layouts/AdminLayout'
+import CustomerLayout from '../layouts/CustomerLayout'
 import OwnerLayout from '../layouts/OwnerLayout'
 
 const AdminSettings = lazy(() => import('../features/admin/Settings'))
@@ -19,11 +20,22 @@ const Settlements = lazy(() => import('../features/admin/Settlements'))
 const AddProperty = lazy(() => import('../features/owner/AddProperty'))
 const Availability = lazy(() => import('../features/owner/Availability'))
 const Bookings = lazy(() => import('../features/owner/Bookings'))
+const CreateBooking = lazy(() => import('../features/customer/CreateBooking'))
+const CustomerProfile = lazy(() => import('../features/customer/CustomerProfile'))
+const CustomerSettings = lazy(() => import('../features/customer/CustomerSettings'))
 const Dashboard = lazy(() => import('../features/owner/Dashboard'))
 const Earnings = lazy(() => import('../features/owner/Earnings'))
 const EditProperty = lazy(() => import('../features/owner/EditProperty'))
+const FindParking = lazy(() => import('../features/customer/FindParking'))
+const Home = lazy(() => import('../features/customer/Home'))
+const MyBookings = lazy(() => import('../features/customer/MyBookings'))
+const MyVehicles = lazy(() => import('../features/customer/MyVehicles'))
+const Notifications = lazy(() => import('../features/customer/Notifications'))
+const ParkingDetails = lazy(() => import('../features/customer/ParkingDetails'))
 const Profile = lazy(() => import('../features/owner/Profile'))
 const Properties = lazy(() => import('../features/owner/Properties'))
+const Reviews = lazy(() => import('../features/customer/Reviews'))
+const SavedParking = lazy(() => import('../features/customer/SavedParking'))
 const Settings = lazy(() => import('../features/owner/Settings'))
 const Verification = lazy(() => import('../features/owner/Verification'))
 
@@ -78,6 +90,19 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Navigate replace to="/owner/dashboard" />} />
+      <Route element={<CustomerLayout />} path="/customer">
+        <Route index element={<SuspendedRoute><Home /></SuspendedRoute>} />
+        <Route element={<SuspendedRoute><FindParking /></SuspendedRoute>} path="find-parking" />
+        <Route element={<SuspendedRoute><ParkingDetails /></SuspendedRoute>} path="parking/:id" />
+        <Route element={<SuspendedRoute><CreateBooking /></SuspendedRoute>} path="booking/:propertyId" />
+        <Route element={<SuspendedRoute><MyBookings /></SuspendedRoute>} path="my-bookings" />
+        <Route element={<SuspendedRoute><Notifications /></SuspendedRoute>} path="notifications" />
+        <Route element={<SuspendedRoute><MyVehicles /></SuspendedRoute>} path="my-vehicles" />
+        <Route element={<SuspendedRoute><SavedParking /></SuspendedRoute>} path="saved-parking" />
+        <Route element={<SuspendedRoute><CustomerProfile /></SuspendedRoute>} path="profile" />
+        <Route element={<SuspendedRoute><CustomerSettings /></SuspendedRoute>} path="settings" />
+        <Route element={<SuspendedRoute><Reviews /></SuspendedRoute>} path="reviews" />
+      </Route>
       <Route element={<AdminLayout />} path="/admin">
         <Route index element={<Navigate replace to="dashboard" />} />
         <Route element={<SuspendedRoute><AdminDashboard /></SuspendedRoute>} path="dashboard" />
