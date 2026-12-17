@@ -12,6 +12,10 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import StatCard from '../../components/common/StatCard'
 import {
   adminBookingRecords,
@@ -60,22 +64,6 @@ const paymentStatusStyles: Record<AdminPaymentStatus, string> = {
   Refunded: 'bg-slate-100 text-slate-600 ring-slate-500/10',
 }
 
-function BookingStatusBadge({ status }: { status: AdminBookingStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${bookingStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
-function PaymentStatusBadge({ status }: { status: AdminPaymentStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${paymentStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
 function formatDuration(hours: number): string {
   const minutes = Math.round(hours * 60)
   const wholeHours = Math.floor(minutes / 60)
@@ -119,53 +107,39 @@ function canCancelBooking(booking: AdminBookingRecord): boolean {
 
 interface BookingDetailsProps {
   booking: AdminBookingRecord
+  closeOnEscape: boolean
   onClose: () => void
   onRequestCancellation: () => void
 }
 
-function BookingDetails({ booking, onClose, onRequestCancellation }: BookingDetailsProps) {
+function BookingDetails({
+  booking,
+  closeOnEscape,
+  onClose,
+  onRequestCancellation,
+}: BookingDetailsProps) {
   const customer = getCustomer(booking)
   const property = getProperty(booking)
   const propertyName = property?.data.basic.name ?? 'Property record unavailable'
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close booking details"
+      closeOnEscape={closeOnEscape}
+      eyebrow="Booking details · demonstration data"
+      onClose={onClose}
+      open
+      size="4xl"
+      title={(
+        <span className="flex flex-wrap items-center gap-2">
+          {booking.bookingReference}
+          <StatusBadge className={bookingStatusStyles[booking.status]}>
+            {booking.status}
+          </StatusBadge>
+        </span>
+      )}
     >
-      <section
-        aria-labelledby="booking-details-title"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-600">
-              Booking details · demonstration data
-            </p>
-            <h2 className="mt-1 truncate text-xl font-semibold text-slate-900" id="booking-details-title">
-              {booking.bookingReference}
-            </h2>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <BookingStatusBadge status={booking.status} />
-            <button
-              aria-label="Close booking details"
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
-              onClick={onClose}
-              type="button"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-5 grid gap-5 border-t border-slate-100 pt-5 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           <section aria-labelledby="booking-info-title" className="min-w-0">
             <h3 className="text-sm font-semibold text-slate-900" id="booking-info-title">
               Booking information
@@ -300,7 +274,11 @@ function BookingDetails({ booking, onClose, onRequestCancellation }: BookingDeta
               </div>
               <div>
                 <dt className="text-xs text-slate-500">Payment status</dt>
-                <dd className="mt-1"><PaymentStatusBadge status={booking.paymentStatus} /></dd>
+                <dd className="mt-1">
+                  <StatusBadge className={paymentStatusStyles[booking.paymentStatus]}>
+                    {booking.paymentStatus}
+                  </StatusBadge>
+                </dd>
               </div>
               {booking.transactionReference && (
                 <div>
@@ -338,8 +316,7 @@ function BookingDetails({ booking, onClose, onRequestCancellation }: BookingDeta
             </button>
           </div>
         )}
-      </section>
-    </div>
+    </Modal>
   )
 }
 
@@ -355,27 +332,21 @@ function CancellationConfirmation({
   onConfirm,
 }: CancellationConfirmationProps) {
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close cancellation dialog"
+      onClose={onClose}
+      open
+      size="md"
+      title={(
+        <span className="flex flex-col items-start gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+            <Ban aria-hidden="true" size={20} />
+          </span>
+          <span className="text-lg">Cancel this demo booking?</span>
+        </span>
+      )}
     >
-      <section
-        aria-labelledby="cancel-booking-title"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-          <Ban aria-hidden="true" size={20} />
-        </div>
-        <h2 className="mt-4 text-lg font-semibold text-slate-900" id="cancel-booking-title">
-          Cancel this demo booking?
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
+        <p className="text-sm leading-6 text-slate-600">
           This will mark <span className="font-semibold">{booking.bookingReference}</span> as
           cancelled in this page only. It will not contact a backend, notify a customer, or issue a refund.
         </p>
@@ -396,8 +367,7 @@ function CancellationConfirmation({
             Confirm demo cancellation
           </button>
         </div>
-      </section>
-    </div>
+    </Modal>
   )
 }
 
@@ -449,11 +419,7 @@ function ManageBookings() {
     const isEligible = booking.status !== 'Cancelled' && booking.paymentStatus === 'Paid'
     return isEligible ? total + booking.amount : total
   }, 0)
-  const totalPages = Math.max(1, Math.ceil(filteredBookings.length / pageSize))
   const pageStartIndex = (currentPage - 1) * pageSize
-  const visibleBookings = filteredBookings.slice(pageStartIndex, pageStartIndex + pageSize)
-  const firstVisibleRecord = filteredBookings.length === 0 ? 0 : pageStartIndex + 1
-  const lastVisibleRecord = Math.min(pageStartIndex + pageSize, filteredBookings.length)
 
   const selectedBooking = bookings.find((booking) => booking.id === selectedBookingId) ?? null
   const cancellationBooking = bookings.find(
@@ -543,6 +509,7 @@ function ManageBookings() {
     {
       key: 'reference',
       header: 'Booking Reference',
+      sortValue: (booking) => booking.bookingReference,
       render: (booking) => (
         <span className="whitespace-nowrap font-semibold text-slate-800">
           {booking.bookingReference}
@@ -552,6 +519,7 @@ function ManageBookings() {
     {
       key: 'customer',
       header: 'Customer',
+      sortValue: (booking) => getCustomer(booking)?.name ?? '',
       render: (booking) => {
         const customer = getCustomer(booking)
         return (
@@ -565,6 +533,7 @@ function ManageBookings() {
     {
       key: 'property',
       header: 'Parking Property',
+      sortValue: (booking) => getProperty(booking)?.data.basic.name ?? '',
       render: (booking) => (
         <span className="block max-w-48 truncate" title={getProperty(booking)?.data.basic.name}>
           {getProperty(booking)?.data.basic.name ?? 'Unavailable'}
@@ -574,6 +543,7 @@ function ManageBookings() {
     {
       key: 'vehicle',
       header: 'Vehicle',
+      sortValue: (booking) => booking.vehicleNumber,
       render: (booking) => (
         <div className="whitespace-nowrap">
           <p className="font-medium text-slate-700">{booking.vehicleNumber}</p>
@@ -584,6 +554,8 @@ function ManageBookings() {
     {
       key: 'bookingDate',
       header: 'Booking Date',
+      sortType: 'date',
+      sortValue: (booking) => booking.bookingCreatedAt,
       render: (booking) => (
         <span className="whitespace-nowrap">
           {formatDate(booking.bookingCreatedAt, { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -593,6 +565,8 @@ function ManageBookings() {
     {
       key: 'amount',
       header: 'Booking Amount',
+      sortType: 'currency',
+      sortValue: (booking) => booking.amount,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right font-semibold text-slate-800',
       render: (booking) => formatCurrency(booking.amount),
@@ -600,12 +574,22 @@ function ManageBookings() {
     {
       key: 'paymentStatus',
       header: 'Payment Status',
-      render: (booking) => <PaymentStatusBadge status={booking.paymentStatus} />,
+      sortValue: (booking) => booking.paymentStatus,
+      render: (booking) => (
+        <StatusBadge className={paymentStatusStyles[booking.paymentStatus]}>
+          {booking.paymentStatus}
+        </StatusBadge>
+      ),
     },
     {
       key: 'bookingStatus',
       header: 'Booking Status',
-      render: (booking) => <BookingStatusBadge status={booking.status} />,
+      sortValue: (booking) => booking.status,
+      render: (booking) => (
+        <StatusBadge className={bookingStatusStyles[booking.status]}>
+          {booking.status}
+        </StatusBadge>
+      ),
     },
     {
       key: 'actions',
@@ -638,6 +622,13 @@ function ManageBookings() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredBookings,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleBookings = sortedRows.slice(pageStartIndex, pageStartIndex + pageSize)
 
   const summaryCards = [
     {
@@ -826,66 +817,33 @@ function ManageBookings() {
             columns={columns}
             emptyMessage="No bookings match your search and selected filters. Try changing or clearing the filters."
             getRowKey={(booking) => booking.id}
+            onSortChange={toggleSort}
             rows={visibleBookings}
+            sortState={sortState}
             tableClassName="w-full min-w-[1320px] border-collapse text-left"
           />
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
-            <p>
-              Showing {firstVisibleRecord}–{lastVisibleRecord} of {filteredBookings.length} bookings
-            </p>
-            <label className="flex items-center gap-2">
-              <span>Rows per page</span>
-              <select
-                className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                onChange={(event) => {
-                  const nextPageSize = pageSizeOptions.find(
-                    (option) => option === Number(event.currentTarget.value),
-                  )
-                  if (nextPageSize) {
-                    setPageSize(nextPageSize)
-                    setCurrentPage(1)
-                  }
-                }}
-                value={pageSize}
-              >
-                {pageSizeOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div aria-label="Bookings pagination" className="flex items-center gap-2">
-            <button
-              aria-label="Previous page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={currentPage <= 1 || filteredBookings.length === 0}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span aria-live="polite" className="min-w-20 text-center text-xs text-slate-600">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              aria-label="Next page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={currentPage >= totalPages || filteredBookings.length === 0}
-              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              type="button"
-            >
-              Next
-            </button>
-          </div>
+        <div className="mt-4">
+          <Pagination
+            ariaLabel="Bookings pagination"
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            onRecordsPerPageChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setCurrentPage(1)
+            }}
+            recordsPerPage={pageSize}
+            recordsPerPageOptions={pageSizeOptions}
+            totalRecords={filteredBookings.length}
+          />
         </div>
       </section>
 
       {selectedBooking && (
         <BookingDetails
           booking={selectedBooking}
+          closeOnEscape={!cancellationBooking}
           onClose={() => setSelectedBookingId(null)}
           onRequestCancellation={() => setCancellationBookingId(selectedBooking.id)}
         />

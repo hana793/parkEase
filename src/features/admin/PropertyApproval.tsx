@@ -7,13 +7,16 @@ import {
   Eye,
   MapPin,
   Search,
-  Users,
   X,
   XCircle,
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
 import StatCard from '../../components/common/StatCard'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import {
   adminOwnerRecords,
   adminPropertyApprovalRecords,
@@ -75,41 +78,20 @@ function PropertyDetails({ property, onClose, onDecision }: PropertyDetailsProps
   const owner = getOwner(property)
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close property details"
+      eyebrow="Property approval details"
+      onClose={onClose}
+      open
+      size="4xl"
+      title={(
+        <span className="flex flex-col gap-0.5">
+          <span>{basic.name}</span>
+          <span className="text-xs font-normal text-slate-500">{property.id}</span>
+        </span>
+      )}
     >
-      <section
-        aria-labelledby="property-details-title"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-600">
-              Property approval details
-            </p>
-            <h2 className="mt-1 truncate text-xl font-semibold text-slate-900" id="property-details-title">
-              {basic.name}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">{property.id}</p>
-          </div>
-          <button
-            aria-label="Close property details"
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-
-        <div className="mt-5 grid gap-5 border-t border-slate-100 pt-5 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           <section aria-labelledby="property-information-title" className="min-w-0">
             <h3 className="text-sm font-semibold text-slate-900" id="property-information-title">
               Property information
@@ -131,9 +113,9 @@ function PropertyDetails({ property, onClose, onDecision }: PropertyDetailsProps
               <div>
                 <dt className="text-xs text-slate-500">Approval status</dt>
                 <dd className="mt-1">
-                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${propertyStatusStyles[property.status]}`}>
+                  <StatusBadge className={propertyStatusStyles[property.status]} size="regular">
                     {propertyStatusLabels[property.status]}
-                  </span>
+                  </StatusBadge>
                 </dd>
               </div>
             </dl>
@@ -298,8 +280,7 @@ function PropertyDetails({ property, onClose, onDecision }: PropertyDetailsProps
             </div>
           )}
         </div>
-      </section>
-    </div>
+    </Modal>
   )
 }
 
@@ -309,6 +290,8 @@ function PropertyApproval() {
   )
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<PropertyStatusFilter>('All')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState('')
 
@@ -329,6 +312,9 @@ function PropertyApproval() {
       return matchesSearch && matchesStatus
     })
   }, [properties, search, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProperties.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
 
   const selectedProperty = properties.find((property) => property.id === selectedPropertyId) ?? null
   const pendingCount = properties.filter((property) => property.status === 'PENDING_APPROVAL').length
@@ -358,6 +344,7 @@ function PropertyApproval() {
     {
       key: 'id',
       header: 'Property ID',
+      sortValue: (property) => property.id,
       render: (property) => (
         <span className="whitespace-nowrap font-semibold text-slate-800">{property.id}</span>
       ),
@@ -365,6 +352,7 @@ function PropertyApproval() {
     {
       key: 'name',
       header: 'Property Name',
+      sortValue: (property) => property.data.basic.name,
       render: (property) => (
         <span className="block max-w-48 truncate font-medium text-slate-800" title={property.data.basic.name}>
           {property.data.basic.name}
@@ -374,6 +362,7 @@ function PropertyApproval() {
     {
       key: 'owner',
       header: 'Owner Name',
+      sortValue: (property) => getOwner(property)?.name ?? '',
       render: (property) => (
         <span className="whitespace-nowrap">{getOwner(property)?.name ?? 'Owner unavailable'}</span>
       ),
@@ -381,6 +370,7 @@ function PropertyApproval() {
     {
       key: 'location',
       header: 'Location',
+      sortValue: (property) => getPropertyLocation(property),
       render: (property) => (
         <span className="block max-w-40 truncate" title={getPropertyLocation(property)}>
           {getPropertyLocation(property)}
@@ -390,6 +380,8 @@ function PropertyApproval() {
     {
       key: 'capacity',
       header: 'Capacity',
+      sortType: 'number',
+      sortValue: (property) => Number(property.data.capacity.totalPhysicalSpaces),
       render: (property) => (
         <span className="whitespace-nowrap">
           {property.data.capacity.totalPhysicalSpaces} spaces
@@ -399,6 +391,8 @@ function PropertyApproval() {
     {
       key: 'pricing',
       header: 'Pricing',
+      sortType: 'currency',
+      sortValue: (property) => Number(property.data.capacity.hourlyPrice),
       render: (property) => (
         <span className="whitespace-nowrap">
           {formatCurrency(Number(property.data.capacity.hourlyPrice))}/hr
@@ -408,6 +402,8 @@ function PropertyApproval() {
     {
       key: 'submitted',
       header: 'Submission Date',
+      sortType: 'date',
+      sortValue: (property) => property.submittedAt,
       render: (property) => (
         <span className="whitespace-nowrap">{formatDate(property.submittedAt)}</span>
       ),
@@ -415,10 +411,11 @@ function PropertyApproval() {
     {
       key: 'status',
       header: 'Approval Status',
+      sortValue: (property) => propertyStatusLabels[property.status],
       render: (property) => (
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${propertyStatusStyles[property.status]}`}>
+        <StatusBadge className={propertyStatusStyles[property.status]}>
           {propertyStatusLabels[property.status]}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -463,6 +460,16 @@ function PropertyApproval() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredProperties,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleProperties = sortedRows.slice(
+    (safeCurrentPage - 1) * pageSize,
+    safeCurrentPage * pageSize,
+  )
 
   const summaryCards = [
     {
@@ -555,7 +562,10 @@ function PropertyApproval() {
               />
               <input
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 min-[480px]:w-64"
-                onChange={(event) => setSearch(event.currentTarget.value)}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Search property, owner, location..."
                 type="search"
                 value={search}
@@ -571,6 +581,7 @@ function PropertyApproval() {
                   )
                   if (filter) {
                     setStatusFilter(filter)
+                    setCurrentPage(1)
                   }
                 }}
                 value={statusFilter}
@@ -589,8 +600,21 @@ function PropertyApproval() {
           columns={columns}
           emptyMessage="No properties match your search and status filters."
           getRowKey={(property) => property.id}
-          rows={filteredProperties}
+          onSortChange={toggleSort}
+          rows={visibleProperties}
+          sortState={sortState}
           tableClassName="w-full min-w-[1280px] border-collapse text-left"
+        />
+        <Pagination
+          ariaLabel="Property approval records pagination"
+          currentPage={safeCurrentPage}
+          onPageChange={setCurrentPage}
+          onRecordsPerPageChange={(value) => {
+            setPageSize(value)
+            setCurrentPage(1)
+          }}
+          recordsPerPage={pageSize}
+          totalRecords={filteredProperties.length}
         />
       </section>
 

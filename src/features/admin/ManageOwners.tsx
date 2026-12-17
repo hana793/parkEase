@@ -2,7 +2,11 @@ import { useMemo, useState } from 'react'
 import { BadgeCheck, Eye, Search, UserRoundCog } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
 import StatCard from '../../components/common/StatCard'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import {
   adminOwnerRecords,
   type AdminOwnerRecord,
@@ -34,39 +38,15 @@ function OwnerDetails({
   onClose: () => void
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close parking owner details"
+      eyebrow="Parking owner details"
+      onClose={onClose}
+      open
+      size="lg"
+      title={owner.name}
     >
-      <section
-        aria-labelledby="owner-details-title"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-600">
-              Parking owner details
-            </p>
-            <h2 className="mt-1 text-xl font-semibold text-slate-900" id="owner-details-title">
-              {owner.name}
-            </h2>
-          </div>
-          <button
-            aria-label="Close parking owner details"
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-        <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+      <dl className="grid gap-4 sm:grid-cols-2">
           <div>
             <dt className="text-xs text-slate-500">Owner ID</dt>
             <dd className="mt-1 text-sm font-medium text-slate-800">{owner.id}</dd>
@@ -74,9 +54,9 @@ function OwnerDetails({
           <div>
             <dt className="text-xs text-slate-500">Verification status</dt>
             <dd className="mt-1">
-              <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${ownerStatusStyles[owner.verificationStatus]}`}>
+              <StatusBadge className={ownerStatusStyles[owner.verificationStatus]} size="regular">
                 {owner.verificationStatus}
-              </span>
+              </StatusBadge>
             </dd>
           </div>
           <div className="min-w-0">
@@ -97,7 +77,7 @@ function OwnerDetails({
             <dt className="text-xs text-slate-500">Properties</dt>
             <dd className="mt-1 text-sm font-medium text-slate-800">{owner.properties.length}</dd>
           </div>
-        </dl>
+      </dl>
         <section className="mt-5 border-t border-slate-100 pt-4">
           <h3 className="text-sm font-semibold text-slate-800">Property information</h3>
           {owner.properties.length > 0 ? (
@@ -114,14 +94,15 @@ function OwnerDetails({
             <p className="mt-2 text-sm text-slate-500">No properties listed.</p>
           )}
         </section>
-      </section>
-    </div>
+    </Modal>
   )
 }
 
 function ManageOwners() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<OwnerStatusFilter>('All')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
   const [selectedOwner, setSelectedOwner] = useState<AdminOwnerRecord | null>(null)
 
   const owners = useMemo(() => {
@@ -144,10 +125,14 @@ function ManageOwners() {
     })
   }, [search, statusFilter])
 
+  const totalPages = Math.max(1, Math.ceil(owners.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
   const columns: DataTableColumn<AdminOwnerRecord>[] = [
     {
       key: 'owner',
       header: 'Parking Owner',
+      sortValue: (owner) => owner.name,
       render: (owner) => (
         <div>
           <p className="font-semibold text-slate-800">{owner.name}</p>
@@ -158,6 +143,7 @@ function ManageOwners() {
     {
       key: 'email',
       header: 'Email',
+      sortValue: (owner) => owner.email,
       render: (owner) => (
         <span className="block max-w-56 truncate" title={owner.email}>{owner.email}</span>
       ),
@@ -165,11 +151,13 @@ function ManageOwners() {
     {
       key: 'phone',
       header: 'Phone',
+      sortValue: (owner) => owner.phone,
       render: (owner) => <span className="whitespace-nowrap">{owner.phone}</span>,
     },
     {
       key: 'properties',
       header: 'Properties',
+      sortValue: (owner) => owner.properties[0]?.name ?? '',
       render: (owner) => {
         const [firstProperty, ...otherProperties] = owner.properties
 
@@ -196,10 +184,11 @@ function ManageOwners() {
     {
       key: 'verification',
       header: 'Verification',
+      sortValue: (owner) => owner.verificationStatus,
       render: (owner) => (
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${ownerStatusStyles[owner.verificationStatus]}`}>
+        <StatusBadge className={ownerStatusStyles[owner.verificationStatus]}>
           {owner.verificationStatus}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -220,6 +209,13 @@ function ManageOwners() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    owners,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleOwners = sortedRows.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize)
 
   const verifiedCount = adminOwnerRecords.filter(
     (owner) => owner.verificationStatus === 'Verified',
@@ -270,7 +266,10 @@ function ManageOwners() {
               <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 min-[480px]:w-64"
-                onChange={(event) => setSearch(event.currentTarget.value)}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Search owner or property..."
                 type="search"
                 value={search}
@@ -286,6 +285,7 @@ function ManageOwners() {
                   )
                   if (filter) {
                     setStatusFilter(filter)
+                    setCurrentPage(1)
                   }
                 }}
                 value={statusFilter}
@@ -304,7 +304,20 @@ function ManageOwners() {
           columns={columns}
           emptyMessage="No parking owners match your search and verification filters."
           getRowKey={(owner) => owner.id}
-          rows={owners}
+          onSortChange={toggleSort}
+          rows={visibleOwners}
+          sortState={sortState}
+        />
+        <Pagination
+          ariaLabel="Parking owner records pagination"
+          currentPage={safeCurrentPage}
+          onPageChange={setCurrentPage}
+          onRecordsPerPageChange={(value) => {
+            setPageSize(value)
+            setCurrentPage(1)
+          }}
+          recordsPerPage={pageSize}
+          totalRecords={owners.length}
         />
       </section>
 

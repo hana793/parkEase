@@ -14,6 +14,9 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import StatCard from '../../components/common/StatCard'
 import {
   adminBookingRecords,
@@ -57,14 +60,6 @@ const complaintStatusStyles: Record<AdminComplaintStatus, string> = {
   'In Progress': 'bg-amber-50 text-amber-700 ring-amber-600/10',
   Resolved: 'bg-emerald-50 text-emerald-700 ring-emerald-600/10',
   Rejected: 'bg-red-50 text-red-700 ring-red-600/10',
-}
-
-function ComplaintStatusBadge({ status }: { status: AdminComplaintStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${complaintStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
 }
 
 function getReporter(complaint: AdminComplaintRecord): ReporterRecord | undefined {
@@ -164,7 +159,9 @@ function ComplaintDetails({
               <h3 className="text-sm font-semibold text-slate-900" id="complaint-information-title">
                 Complaint information
               </h3>
-              <ComplaintStatusBadge status={complaint.status} />
+              <StatusBadge className={complaintStatusStyles[complaint.status]}>
+                {complaint.status}
+              </StatusBadge>
             </div>
             <dl className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
@@ -420,11 +417,7 @@ function Complaints() {
   const inProgressCount = complaints.filter((complaint) => complaint.status === 'In Progress').length
   const resolvedCount = complaints.filter((complaint) => complaint.status === 'Resolved').length
   const rejectedCount = complaints.filter((complaint) => complaint.status === 'Rejected').length
-  const totalPages = Math.max(1, Math.ceil(filteredComplaints.length / pageSize))
   const pageStartIndex = (currentPage - 1) * pageSize
-  const visibleComplaints = filteredComplaints.slice(pageStartIndex, pageStartIndex + pageSize)
-  const firstVisibleRecord = filteredComplaints.length === 0 ? 0 : pageStartIndex + 1
-  const lastVisibleRecord = Math.min(pageStartIndex + pageSize, filteredComplaints.length)
   const hasFilters = Boolean(
     search || statusFilter !== 'All' || categoryFilter !== 'All' || dateFrom || dateTo,
   )
@@ -496,6 +489,7 @@ function Complaints() {
     {
       key: 'id',
       header: 'Complaint ID',
+      sortValue: (complaint) => complaint.id,
       render: (complaint) => (
         <span className="whitespace-nowrap font-semibold text-slate-800">{complaint.id}</span>
       ),
@@ -503,6 +497,7 @@ function Complaints() {
     {
       key: 'subject',
       header: 'Complaint',
+      sortValue: (complaint) => complaint.subject,
       render: (complaint) => (
         <div className="min-w-40 max-w-64">
           <p className="truncate font-medium text-slate-700" title={complaint.subject}>{complaint.subject}</p>
@@ -515,6 +510,7 @@ function Complaints() {
     {
       key: 'reporter',
       header: 'Reported By',
+      sortValue: (complaint) => getReporter(complaint)?.name ?? '',
       render: (complaint) => {
         const reporter = getReporter(complaint)
         return (
@@ -530,11 +526,15 @@ function Complaints() {
     {
       key: 'category',
       header: 'Category',
+      sortValue: (complaint) => complaint.category,
       render: (complaint) => <span className="whitespace-nowrap">{complaint.category}</span>,
     },
     {
       key: 'related',
       header: 'Related Record',
+      sortValue: (complaint) => getBooking(complaint)?.bookingReference
+        ?? getProperty(complaint)?.data.basic.name
+        ?? '',
       render: (complaint) => {
         const booking = getBooking(complaint)
         const property = getProperty(complaint)
@@ -555,6 +555,8 @@ function Complaints() {
     {
       key: 'submittedAt',
       header: 'Submitted',
+      sortType: 'date',
+      sortValue: (complaint) => complaint.submittedAt,
       render: (complaint) => (
         <span className="whitespace-nowrap">
           {formatDate(complaint.submittedAt, { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -564,7 +566,12 @@ function Complaints() {
     {
       key: 'status',
       header: 'Status',
-      render: (complaint) => <ComplaintStatusBadge status={complaint.status} />,
+      sortValue: (complaint) => complaint.status,
+      render: (complaint) => (
+        <StatusBadge className={complaintStatusStyles[complaint.status]}>
+          {complaint.status}
+        </StatusBadge>
+      ),
     },
     {
       key: 'actions',
@@ -584,6 +591,13 @@ function Complaints() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredComplaints,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleComplaints = sortedRows.slice(pageStartIndex, pageStartIndex + pageSize)
 
   const summaryCards = [
     {
@@ -783,55 +797,25 @@ function Complaints() {
             columns={columns}
             emptyMessage="No complaints match your search and filters. Try changing or clearing the filters."
             getRowKey={(complaint) => complaint.id}
+            onSortChange={toggleSort}
             rows={visibleComplaints}
+            sortState={sortState}
           />
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-slate-500">
-              Showing {firstVisibleRecord}–{lastVisibleRecord} of {filteredComplaints.length} complaints
-            </p>
-            <label className="flex items-center gap-2 text-xs text-slate-500">
-              Rows
-              <select
-                aria-label="Complaints per page"
-                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                onChange={(event) => {
-                  setPageSize(Number(event.currentTarget.value))
-                  setCurrentPage(1)
-                }}
-                value={pageSize}
-              >
-                {pageSizeOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div aria-label="Complaints pagination" className="flex items-center gap-2">
-            <button
-              aria-label="Previous complaints page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span className="min-w-20 text-center text-xs text-slate-500">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              aria-label="Next complaints page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              type="button"
-            >
-              Next
-            </button>
-          </div>
+        <div className="mt-4">
+          <Pagination
+            ariaLabel="Complaints pagination"
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            onRecordsPerPageChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setCurrentPage(1)
+            }}
+            recordsPerPage={pageSize}
+            recordsPerPageOptions={pageSizeOptions}
+            totalRecords={filteredComplaints.length}
+          />
         </div>
       </section>
 

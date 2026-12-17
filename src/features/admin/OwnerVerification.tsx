@@ -13,7 +13,11 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
 import StatCard from '../../components/common/StatCard'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import {
   adminOwnerRecords,
   type AdminOwnerRecord,
@@ -67,42 +71,14 @@ function VerificationDialog({
   const isDocumentPanel = panel === 'documents'
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close verification details"
+      eyebrow={isDocumentPanel ? 'Document review' : 'Owner verification'}
+      onClose={onClose}
+      open
+      size="2xl"
+      title={owner.name}
     >
-      <section
-        aria-labelledby="verification-dialog-title"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-600">
-              {isDocumentPanel ? 'Document review' : 'Owner verification'}
-            </p>
-            <h2
-              className="mt-1 truncate text-xl font-semibold text-slate-900"
-              id="verification-dialog-title"
-            >
-              {owner.name}
-            </h2>
-          </div>
-          <button
-            aria-label="Close verification details"
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-
         {isDocumentPanel ? (
           <section aria-label="Submitted verification documents" className="mt-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
@@ -172,9 +148,9 @@ function VerificationDialog({
               <div>
                 <dt className="text-xs text-slate-500">Verification status</dt>
                 <dd className="mt-1">
-                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${verificationStatusStyles[owner.verificationStatus]}`}>
+                  <StatusBadge className={verificationStatusStyles[owner.verificationStatus]} size="regular">
                     {owner.verificationStatus}
-                  </span>
+                  </StatusBadge>
                 </dd>
               </div>
               <div className="min-w-0">
@@ -241,8 +217,7 @@ function VerificationDialog({
             )}
           </>
         )}
-      </section>
-    </div>
+    </Modal>
   )
 }
 
@@ -250,6 +225,8 @@ function OwnerVerification() {
   const [owners, setOwners] = useState<AdminOwnerRecord[]>(adminOwnerRecords)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<VerificationStatusFilter>('All')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
   const [selectedOwnerId, setSelectedOwnerId] = useState<string | null>(null)
   const [openPanel, setOpenPanel] = useState<VerificationPanel>(null)
   const [actionNotice, setActionNotice] = useState('')
@@ -273,6 +250,9 @@ function OwnerVerification() {
       return matchesSearch && matchesStatus
     })
   }, [owners, search, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(verificationRecords.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
 
   const selectedOwner = owners.find((owner) => owner.id === selectedOwnerId) ?? null
   const pendingCount = owners.filter((owner) => owner.verificationStatus === 'Pending').length
@@ -308,6 +288,7 @@ function OwnerVerification() {
     {
       key: 'owner',
       header: 'Owner Name',
+      sortValue: (owner) => owner.name,
       render: (owner) => (
         <div>
           <p className="font-semibold text-slate-800">{owner.name}</p>
@@ -318,6 +299,7 @@ function OwnerVerification() {
     {
       key: 'email',
       header: 'Email',
+      sortValue: (owner) => owner.email,
       render: (owner) => (
         <span className="block max-w-48 truncate" title={owner.email}>{owner.email}</span>
       ),
@@ -325,11 +307,13 @@ function OwnerVerification() {
     {
       key: 'phone',
       header: 'Phone',
+      sortValue: (owner) => owner.phone,
       render: (owner) => <span className="whitespace-nowrap">{owner.phone}</span>,
     },
     {
       key: 'property',
       header: 'Property Name',
+      sortValue: (owner) => owner.properties[0]?.name ?? '',
       render: (owner) => (
         <span className="block max-w-44 truncate" title={owner.properties[0]?.name ?? 'No property listed'}>
           {owner.properties[0]?.name ?? 'No property listed'}
@@ -339,6 +323,8 @@ function OwnerVerification() {
     {
       key: 'submissionDate',
       header: 'Submission Date',
+      sortType: 'date',
+      sortValue: (owner) => owner.verificationSubmittedAt,
       render: (owner) => (
         <span className="whitespace-nowrap">{formatDate(owner.verificationSubmittedAt)}</span>
       ),
@@ -346,10 +332,11 @@ function OwnerVerification() {
     {
       key: 'status',
       header: 'Verification Status',
+      sortValue: (owner) => owner.verificationStatus,
       render: (owner) => (
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${verificationStatusStyles[owner.verificationStatus]}`}>
+        <StatusBadge className={verificationStatusStyles[owner.verificationStatus]}>
           {owner.verificationStatus}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -394,6 +381,16 @@ function OwnerVerification() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    verificationRecords,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleVerificationRecords = sortedRows.slice(
+    (safeCurrentPage - 1) * pageSize,
+    safeCurrentPage * pageSize,
+  )
 
   const summaryCards = [
     {
@@ -492,7 +489,10 @@ function OwnerVerification() {
               />
               <input
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 min-[480px]:w-64"
-                onChange={(event) => setSearch(event.currentTarget.value)}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Search owner or property..."
                 type="search"
                 value={search}
@@ -508,6 +508,7 @@ function OwnerVerification() {
                   )
                   if (filter) {
                     setStatusFilter(filter)
+                    setCurrentPage(1)
                   }
                 }}
                 value={statusFilter}
@@ -526,8 +527,21 @@ function OwnerVerification() {
           columns={columns}
           emptyMessage="No verification records match your search and status filters."
           getRowKey={(owner) => owner.id}
-          rows={verificationRecords}
+          onSortChange={toggleSort}
+          rows={visibleVerificationRecords}
+          sortState={sortState}
           tableClassName="w-full min-w-[1120px] border-collapse text-left"
+        />
+        <Pagination
+          ariaLabel="Owner verification records pagination"
+          currentPage={safeCurrentPage}
+          onPageChange={setCurrentPage}
+          onRecordsPerPageChange={(value) => {
+            setPageSize(value)
+            setCurrentPage(1)
+          }}
+          recordsPerPage={pageSize}
+          totalRecords={verificationRecords.length}
         />
       </section>
 

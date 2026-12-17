@@ -2,7 +2,11 @@ import { useMemo, useState } from 'react'
 import { Eye, Search, Users } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
 import StatCard from '../../components/common/StatCard'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import {
   adminCustomerRecords,
   type AdminCustomerRecord,
@@ -33,39 +37,15 @@ function CustomerDetails({
   onClose: () => void
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
+    <Modal
+      closeLabel="Close customer details"
+      eyebrow="Customer details"
+      onClose={onClose}
+      open
+      size="lg"
+      title={customer.name}
     >
-      <section
-        aria-labelledby="customer-details-title"
-        aria-modal="true"
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-600">
-              Customer details
-            </p>
-            <h2 className="mt-1 text-xl font-semibold text-slate-900" id="customer-details-title">
-              {customer.name}
-            </h2>
-          </div>
-          <button
-            aria-label="Close customer details"
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-        <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+      <dl className="grid gap-4 sm:grid-cols-2">
           <div>
             <dt className="text-xs text-slate-500">Customer ID</dt>
             <dd className="mt-1 text-sm font-medium text-slate-800">{customer.id}</dd>
@@ -73,9 +53,9 @@ function CustomerDetails({
           <div>
             <dt className="text-xs text-slate-500">Status</dt>
             <dd className="mt-1">
-              <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${customerStatusStyles[customer.status]}`}>
+              <StatusBadge className={customerStatusStyles[customer.status]} size="regular">
                 {customer.status}
-              </span>
+              </StatusBadge>
             </dd>
           </div>
           <div className="min-w-0">
@@ -92,15 +72,16 @@ function CustomerDetails({
               {dateFormatter.format(new Date(`${customer.registeredAt}T00:00:00Z`))}
             </dd>
           </div>
-        </dl>
-      </section>
-    </div>
+      </dl>
+    </Modal>
   )
 }
 
 function ManageUsers() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<CustomerStatusFilter>('All')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
   const [selectedCustomer, setSelectedCustomer] = useState<AdminCustomerRecord | null>(null)
 
   const customers = useMemo(() => {
@@ -116,10 +97,14 @@ function ManageUsers() {
     })
   }, [search, statusFilter])
 
+  const totalPages = Math.max(1, Math.ceil(customers.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
   const columns: DataTableColumn<AdminCustomerRecord>[] = [
     {
       key: 'customer',
       header: 'Customer',
+      sortValue: (customer) => customer.name,
       render: (customer) => (
         <div>
           <p className="font-semibold text-slate-800">{customer.name}</p>
@@ -130,6 +115,7 @@ function ManageUsers() {
     {
       key: 'email',
       header: 'Email',
+      sortValue: (customer) => customer.email,
       render: (customer) => (
         <span className="block max-w-56 truncate" title={customer.email}>{customer.email}</span>
       ),
@@ -137,11 +123,14 @@ function ManageUsers() {
     {
       key: 'phone',
       header: 'Phone',
+      sortValue: (customer) => customer.phone,
       render: (customer) => <span className="whitespace-nowrap">{customer.phone}</span>,
     },
     {
       key: 'registered',
       header: 'Registered',
+      sortType: 'date',
+      sortValue: (customer) => customer.registeredAt,
       render: (customer) => (
         <span className="whitespace-nowrap">
           {dateFormatter.format(new Date(`${customer.registeredAt}T00:00:00Z`))}
@@ -151,10 +140,11 @@ function ManageUsers() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (customer) => customer.status,
       render: (customer) => (
-        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${customerStatusStyles[customer.status]}`}>
+        <StatusBadge className={customerStatusStyles[customer.status]}>
           {customer.status}
-        </span>
+        </StatusBadge>
       ),
     },
     {
@@ -175,6 +165,13 @@ function ManageUsers() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    customers,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleCustomers = sortedRows.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize)
 
   const activeCount = adminCustomerRecords.filter((customer) => customer.status === 'Active').length
 
@@ -217,7 +214,10 @@ function ManageUsers() {
               <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 min-[480px]:w-64"
-                onChange={(event) => setSearch(event.currentTarget.value)}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Search name, email, phone..."
                 type="search"
                 value={search}
@@ -233,6 +233,7 @@ function ManageUsers() {
                   )
                   if (filter) {
                     setStatusFilter(filter)
+                    setCurrentPage(1)
                   }
                 }}
                 value={statusFilter}
@@ -251,7 +252,20 @@ function ManageUsers() {
           columns={columns}
           emptyMessage="No customers match your search and status filters."
           getRowKey={(customer) => customer.id}
-          rows={customers}
+          onSortChange={toggleSort}
+          rows={visibleCustomers}
+          sortState={sortState}
+        />
+        <Pagination
+          ariaLabel="Customer records pagination"
+          currentPage={safeCurrentPage}
+          onPageChange={setCurrentPage}
+          onRecordsPerPageChange={(value) => {
+            setPageSize(value)
+            setCurrentPage(1)
+          }}
+          recordsPerPage={pageSize}
+          totalRecords={customers.length}
         />
       </section>
 

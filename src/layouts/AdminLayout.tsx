@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import AdminNavbar from '../components/admin/AdminNavbar'
 import AdminSidebar from '../components/admin/AdminSidebar'
+import DemoDataNotice from '../components/common/DemoDataNotice'
 
 function AdminLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -55,6 +56,7 @@ function AdminLayout() {
       >
         <AdminNavbar onSidebarToggle={toggleSidebar} />
         <main className="min-w-0 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
+          <DemoDataNotice />
           <Outlet />
         </main>
       </div>

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
 import {
   Building2,
   CheckCircle2,
@@ -17,6 +16,10 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import StatCard from '../../components/common/StatCard'
 import { adminPaymentRecords } from '../../data/adminPaymentMockData'
 import {
@@ -27,6 +30,7 @@ import {
 import type { AdminPaymentMethod, AdminPaymentRecord } from '../../data/adminPaymentMockData'
 import type { AdminPaymentStatus } from '../../types/admin.types'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { downloadCsv } from '../../utils/downloadCsv'
 import { formatDate, getIndiaDateKey } from '../../utils/formatDate'
 
 type PaymentStatusFilter = 'All' | AdminPaymentStatus
@@ -60,22 +64,6 @@ const refundStatusStyles: Record<RefundStatus, string> = {
   'Request submitted': 'bg-blue-50 text-blue-700 ring-blue-600/10',
   'Eligible for review': 'bg-amber-50 text-amber-700 ring-amber-600/10',
   'Not applicable': 'bg-slate-50 text-slate-500 ring-slate-400/10',
-}
-
-function PaymentStatusBadge({ status }: { status: AdminPaymentStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${paymentStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
-function RefundStatusBadge({ status }: { status: RefundStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${refundStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
 }
 
 function getBooking(payment: AdminPaymentRecord) {
@@ -127,36 +115,6 @@ function isSuccessfulCharge(payment: AdminPaymentRecord): boolean {
   return payment.paymentStatus === 'Paid' || payment.paymentStatus === 'Refunded'
 }
 
-function DialogFrame({
-  children,
-  labelledBy,
-  onClose,
-}: {
-  children: ReactNode
-  labelledBy: string
-  onClose: () => void
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
-    >
-      <section
-        aria-labelledby={labelledBy}
-        aria-modal="true"
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        {children}
-      </section>
-    </div>
-  )
-}
-
 function PaymentDetailsDialog({
   payment,
   refundStatus,
@@ -173,28 +131,16 @@ function PaymentDetailsDialog({
   const property = getProperty(payment)
 
   return (
-    <DialogFrame labelledBy="payment-details-title" onClose={onClose}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-            Demonstration transaction
-          </p>
-          <h2 className="mt-1 text-xl font-semibold text-slate-900" id="payment-details-title">
-            Payment details
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">{payment.transactionId}</p>
-        </div>
-        <button
-          aria-label="Close payment details"
-          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
-          onClick={onClose}
-          type="button"
-        >
-          <X aria-hidden="true" size={18} />
-        </button>
-      </div>
-
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
+    <Modal
+      closeLabel="Close payment details"
+      eyebrow="Demonstration transaction"
+      onClose={onClose}
+      open
+      size="3xl"
+      title="Payment details"
+    >
+      <p className="mb-5 text-sm text-slate-500">{payment.transactionId}</p>
+      <div className="grid gap-5 md:grid-cols-2">
         <section aria-labelledby="transaction-info-title" className="rounded-xl border border-slate-100 p-4">
           <h3 className="text-sm font-semibold text-slate-900" id="transaction-info-title">
             Transaction information
@@ -206,7 +152,11 @@ function PaymentDetailsDialog({
             </div>
             <div>
               <dt className="text-xs text-slate-500">Payment status</dt>
-              <dd className="mt-1"><PaymentStatusBadge status={payment.paymentStatus} /></dd>
+              <dd className="mt-1">
+                <StatusBadge className={paymentStatusStyles[payment.paymentStatus]}>
+                  {payment.paymentStatus}
+                </StatusBadge>
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Payment date</dt>
@@ -305,7 +255,7 @@ function PaymentDetailsDialog({
               <RotateCcw aria-hidden="true" className="text-slate-400" size={16} />
               Refund monitoring
             </h3>
-            <RefundStatusBadge status={refundStatus} />
+            <StatusBadge className={refundStatusStyles[refundStatus]}>{refundStatus}</StatusBadge>
           </div>
           <dl className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>
@@ -341,7 +291,7 @@ function PaymentDetailsDialog({
           </button>
         </div>
       )}
-    </DialogFrame>
+    </Modal>
   )
 }
 
@@ -355,13 +305,20 @@ function RefundRequestDialog({
   onConfirm: () => void
 }) {
   return (
-    <DialogFrame labelledBy="refund-request-title" onClose={onClose}>
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-        <RotateCcw aria-hidden="true" size={20} />
-      </div>
-      <h2 className="mt-4 text-lg font-semibold text-slate-900" id="refund-request-title">
-        Submit a demo refund request?
-      </h2>
+    <Modal
+      closeLabel="Close refund request"
+      onClose={onClose}
+      open
+      size="md"
+      title={(
+        <span className="flex items-center gap-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+            <RotateCcw aria-hidden="true" size={18} />
+          </span>
+          Submit a demo refund request?
+        </span>
+      )}
+    >
       <p className="mt-2 text-sm leading-6 text-slate-600">
         This records a local review request for up to <span className="font-semibold">{formatCurrency(payment.amount)}</span>
         {' '}against transaction <span className="font-semibold">{payment.transactionId}</span>. It does not process a
@@ -384,12 +341,8 @@ function RefundRequestDialog({
           Submit demo request
         </button>
       </div>
-    </DialogFrame>
+    </Modal>
   )
-}
-
-function escapeCsv(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`
 }
 
 function Payments() {
@@ -441,11 +394,7 @@ function Payments() {
   )
   const totalRefunded = adminPaymentRecords.reduce((total, payment) => total + payment.refundAmount, 0)
   const refundedTransactions = adminPaymentRecords.filter((payment) => payment.refundAmount > 0).length
-  const totalPages = Math.max(1, Math.ceil(filteredPayments.length / pageSize))
   const pageStartIndex = (currentPage - 1) * pageSize
-  const visiblePayments = filteredPayments.slice(pageStartIndex, pageStartIndex + pageSize)
-  const firstVisibleRecord = filteredPayments.length === 0 ? 0 : pageStartIndex + 1
-  const lastVisibleRecord = Math.min(pageStartIndex + pageSize, filteredPayments.length)
   const hasFilters = Boolean(
     search || statusFilter !== 'All' || methodFilter !== 'All' || dateFrom || dateTo,
   )
@@ -527,7 +476,7 @@ function Payments() {
       'Refund Amount (INR)',
       'Refund Status',
     ]
-    const rows = filteredPayments.map((payment) => [
+    const rows = sortedRows.map((payment) => [
       payment.transactionId,
       getBooking(payment)?.bookingReference ?? '',
       getCustomer(payment)?.name ?? '',
@@ -539,24 +488,14 @@ function Payments() {
       payment.refundAmount,
       getRefundStatus(payment, requestedRefundIds),
     ])
-    const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCsv).join(','))
-      .join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `parkease-payments-${getIndiaDateKey(new Date())}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    downloadCsv(`parkease-payments-${getIndiaDateKey(new Date())}.csv`, [headers, ...rows])
   }
 
   const columns: DataTableColumn<AdminPaymentRecord>[] = [
     {
       key: 'transactionId',
       header: 'Transaction ID',
+      sortValue: (payment) => payment.transactionId,
       render: (payment) => (
         <span className="whitespace-nowrap font-semibold text-slate-800">{payment.transactionId}</span>
       ),
@@ -564,6 +503,7 @@ function Payments() {
     {
       key: 'bookingReference',
       header: 'Booking Reference',
+      sortValue: (payment) => getBooking(payment)?.bookingReference ?? '',
       render: (payment) => (
         <span className="whitespace-nowrap">{getBooking(payment)?.bookingReference ?? 'Unavailable'}</span>
       ),
@@ -571,6 +511,7 @@ function Payments() {
     {
       key: 'customer',
       header: 'Customer Name',
+      sortValue: (payment) => getCustomer(payment)?.name ?? '',
       render: (payment) => (
         <span className="whitespace-nowrap font-medium text-slate-700">
           {getCustomer(payment)?.name ?? 'Customer unavailable'}
@@ -580,6 +521,7 @@ function Payments() {
     {
       key: 'property',
       header: 'Parking Property',
+      sortValue: (payment) => getProperty(payment)?.data.basic.name ?? '',
       render: (payment) => (
         <span className="block max-w-48 truncate" title={getProperty(payment)?.data.basic.name}>
           {getProperty(payment)?.data.basic.name ?? 'Property unavailable'}
@@ -589,6 +531,8 @@ function Payments() {
     {
       key: 'amount',
       header: 'Payment Amount',
+      sortType: 'currency',
+      sortValue: (payment) => payment.amount,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right font-semibold text-slate-800',
       render: (payment) => formatCurrency(payment.amount),
@@ -596,11 +540,14 @@ function Payments() {
     {
       key: 'method',
       header: 'Payment Method',
+      sortValue: (payment) => payment.paymentMethod,
       render: (payment) => <span className="whitespace-nowrap">{payment.paymentMethod}</span>,
     },
     {
       key: 'paymentDate',
       header: 'Payment Date',
+      sortType: 'date',
+      sortValue: (payment) => payment.paymentDate,
       render: (payment) => (
         <span className="whitespace-nowrap">
           {formatDate(payment.paymentDate, { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -610,7 +557,12 @@ function Payments() {
     {
       key: 'status',
       header: 'Payment Status',
-      render: (payment) => <PaymentStatusBadge status={payment.paymentStatus} />,
+      sortValue: (payment) => payment.paymentStatus,
+      render: (payment) => (
+        <StatusBadge className={paymentStatusStyles[payment.paymentStatus]}>
+          {payment.paymentStatus}
+        </StatusBadge>
+      ),
     },
     {
       key: 'actions',
@@ -648,6 +600,13 @@ function Payments() {
       },
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredPayments,
+    columns,
+    resetPage,
+  )
+  const visiblePayments = sortedRows.slice(pageStartIndex, pageStartIndex + pageSize)
 
   const summaryCards = [
     {
@@ -897,55 +856,25 @@ function Payments() {
             columns={columns}
             emptyMessage="No payment transactions match your search and filters. Try changing or clearing the filters."
             getRowKey={(payment) => payment.transactionId}
+            onSortChange={toggleSort}
             rows={visiblePayments}
+            sortState={sortState}
           />
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-slate-500">
-              Showing {firstVisibleRecord}–{lastVisibleRecord} of {filteredPayments.length} transactions
-            </p>
-            <label className="flex items-center gap-2 text-xs text-slate-500">
-              Rows
-              <select
-                aria-label="Transactions per page"
-                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                onChange={(event) => {
-                  setPageSize(Number(event.currentTarget.value))
-                  resetPage()
-                }}
-                value={pageSize}
-              >
-                {pageSizeOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div aria-label="Payments pagination" className="flex items-center gap-2">
-            <button
-              aria-label="Previous payment page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span className="min-w-20 text-center text-xs text-slate-500">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              aria-label="Next payment page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              type="button"
-            >
-              Next
-            </button>
-          </div>
+        <div className="mt-4">
+          <Pagination
+            ariaLabel="Payments pagination"
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            onRecordsPerPageChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              resetPage()
+            }}
+            recordsPerPage={pageSize}
+            recordsPerPageOptions={pageSizeOptions}
+            totalRecords={filteredPayments.length}
+          />
         </div>
       </section>
 

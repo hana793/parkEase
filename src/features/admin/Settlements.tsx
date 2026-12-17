@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
 import {
   Banknote,
   Building2,
@@ -10,10 +9,13 @@ import {
   IndianRupee,
   Percent,
   Search,
-  X,
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Modal from '../../components/common/Modal'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import StatCard from '../../components/common/StatCard'
 import { adminBookingRecords, adminOwnerRecords, adminPropertyApprovalRecords } from '../../data/adminMockData'
 import {
@@ -28,6 +30,7 @@ import { adminPaymentRecords } from '../../data/adminPaymentMockData'
 import type { AdminBookingRecord, AdminPaymentStatus } from '../../types/admin.types'
 import { calculateOwnerEarnings } from '../../utils/financials'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { downloadCsv } from '../../utils/downloadCsv'
 import { formatDate, getIndiaDateKey } from '../../utils/formatDate'
 
 type SettlementStatusFilter = 'All' | AdminSettlementStatus
@@ -64,42 +67,6 @@ const settlementStatusStyles: Record<AdminSettlementStatus, string> = {
   'Demo Completed': 'bg-emerald-50 text-emerald-700 ring-emerald-600/10',
 }
 
-function SettlementStatusBadge({ status }: { status: AdminSettlementStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${settlementStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
-function DialogFrame({
-  children,
-  onClose,
-}: {
-  children: ReactNode
-  onClose: () => void
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose()
-        }
-      }}
-    >
-      <section
-        aria-labelledby="settlement-details-title"
-        aria-modal="true"
-        className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
-        role="dialog"
-      >
-        {children}
-      </section>
-    </div>
-  )
-}
-
 function SettlementDetails({
   settlement,
   onClose,
@@ -110,34 +77,24 @@ function SettlementDetails({
   const commissionableGross = Math.max(0, settlement.grossBookingValue - settlement.refunds)
 
   return (
-    <DialogFrame onClose={onClose}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-            Demonstration settlement
-          </p>
-          <h2 className="mt-1 text-xl font-semibold text-slate-900" id="settlement-details-title">
-            Settlement details
-          </h2>
-          <p className="mt-1 break-all text-sm text-slate-500">{settlement.id}</p>
-        </div>
-        <button
-          aria-label="Close settlement details"
-          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
-          onClick={onClose}
-          type="button"
-        >
-          <X aria-hidden="true" size={18} />
-        </button>
-      </div>
-
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
+    <Modal
+      closeLabel="Close settlement details"
+      eyebrow="Demonstration settlement"
+      onClose={onClose}
+      open
+      size="5xl"
+      title="Settlement details"
+    >
+      <p className="mb-5 break-all text-sm text-slate-500">{settlement.id}</p>
+      <div className="grid gap-5 md:grid-cols-2">
         <section aria-labelledby="settlement-summary-title" className="rounded-xl border border-slate-100 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-slate-900" id="settlement-summary-title">
               Settlement information
             </h3>
-            <SettlementStatusBadge status={settlement.status} />
+            <StatusBadge className={settlementStatusStyles[settlement.status]}>
+              {settlement.status}
+            </StatusBadge>
           </div>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
@@ -251,7 +208,7 @@ function SettlementDetails({
         Demo status only. This page does not determine actual settlement eligibility, record a real payout,
         or update backend settlement status.
       </p>
-    </DialogFrame>
+    </Modal>
   )
 }
 
@@ -330,10 +287,6 @@ function buildSettlementSummaries(): SettlementSummary[] {
   })
 }
 
-function escapeCsv(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`
-}
-
 function Settlements() {
   const settlements = useMemo(() => buildSettlementSummaries(), [])
   const [search, setSearch] = useState('')
@@ -382,11 +335,7 @@ function Settlements() {
   )
   const pendingCount = settlements.filter((settlement) => settlement.status === 'Demo Pending').length
   const completedCount = settlements.filter((settlement) => settlement.status === 'Demo Completed').length
-  const totalPages = Math.max(1, Math.ceil(filteredSettlements.length / pageSize))
   const pageStartIndex = (currentPage - 1) * pageSize
-  const visibleSettlements = filteredSettlements.slice(pageStartIndex, pageStartIndex + pageSize)
-  const firstVisibleRecord = filteredSettlements.length === 0 ? 0 : pageStartIndex + 1
-  const lastVisibleRecord = Math.min(pageStartIndex + pageSize, filteredSettlements.length)
   const hasFilters = Boolean(
     search || statusFilter !== 'All' || ownerFilter !== 'All' || dateFrom || dateTo,
   )
@@ -438,7 +387,7 @@ function Settlements() {
       'Demo Settlement Status',
       'Settlement Date (Asia/Kolkata)',
     ]
-    const rows = filteredSettlements.map((settlement) => [
+    const rows = sortedRows.map((settlement) => [
       settlement.id,
       settlement.ownerName,
       settlement.bookingBreakdown.map((item) => item.booking.bookingReference).join('; '),
@@ -449,24 +398,14 @@ function Settlements() {
       settlement.status,
       settlement.settlementDate,
     ])
-    const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCsv).join(','))
-      .join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `parkease-settlements-${getIndiaDateKey(new Date())}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    downloadCsv(`parkease-settlements-${getIndiaDateKey(new Date())}.csv`, [headers, ...rows])
   }
 
   const columns: DataTableColumn<SettlementSummary>[] = [
     {
       key: 'id',
       header: 'Settlement ID',
+      sortValue: (settlement) => settlement.id,
       render: (settlement) => (
         <span className="whitespace-nowrap font-semibold text-slate-800">{settlement.id}</span>
       ),
@@ -474,6 +413,7 @@ function Settlements() {
     {
       key: 'owner',
       header: 'Owner Name',
+      sortValue: (settlement) => settlement.ownerName,
       render: (settlement) => (
         <div className="whitespace-nowrap">
           <p className="font-medium text-slate-700">{settlement.ownerName}</p>
@@ -484,6 +424,8 @@ function Settlements() {
     {
       key: 'gross',
       header: 'Gross Booking Value',
+      sortType: 'currency',
+      sortValue: (settlement) => settlement.grossBookingValue,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right text-slate-800',
       render: (settlement) => formatCurrency(settlement.grossBookingValue),
@@ -491,6 +433,8 @@ function Settlements() {
     {
       key: 'commission',
       header: 'Platform Commission',
+      sortType: 'currency',
+      sortValue: (settlement) => settlement.platformCommission,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right text-slate-800',
       render: (settlement) => formatCurrency(settlement.platformCommission),
@@ -498,6 +442,8 @@ function Settlements() {
     {
       key: 'refunds',
       header: 'Refunds',
+      sortType: 'currency',
+      sortValue: (settlement) => settlement.refunds,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right text-red-700',
       render: (settlement) => formatCurrency(settlement.refunds),
@@ -505,6 +451,8 @@ function Settlements() {
     {
       key: 'payout',
       header: 'Estimated Owner Payout',
+      sortType: 'currency',
+      sortValue: (settlement) => settlement.estimatedOwnerPayout,
       headerClassName: 'text-right',
       cellClassName: 'whitespace-nowrap text-right font-semibold text-slate-800',
       render: (settlement) => formatCurrency(settlement.estimatedOwnerPayout),
@@ -512,11 +460,18 @@ function Settlements() {
     {
       key: 'status',
       header: 'Settlement Status',
-      render: (settlement) => <SettlementStatusBadge status={settlement.status} />,
+      sortValue: (settlement) => settlement.status,
+      render: (settlement) => (
+        <StatusBadge className={settlementStatusStyles[settlement.status]}>
+          {settlement.status}
+        </StatusBadge>
+      ),
     },
     {
       key: 'date',
       header: 'Settlement Date',
+      sortType: 'date',
+      sortValue: (settlement) => settlement.settlementDate,
       render: (settlement) => (
         <span className="whitespace-nowrap">
           {formatDate(settlement.settlementDate, { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -541,6 +496,13 @@ function Settlements() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredSettlements,
+    columns,
+    () => setCurrentPage(1),
+  )
+  const visibleSettlements = sortedRows.slice(pageStartIndex, pageStartIndex + pageSize)
 
   const summaryCards = [
     {
@@ -742,55 +704,25 @@ function Settlements() {
             columns={columns}
             emptyMessage="No settlements match your search and filters. Try changing or clearing the filters."
             getRowKey={(settlement) => settlement.id}
+            onSortChange={toggleSort}
             rows={visibleSettlements}
+            sortState={sortState}
           />
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-slate-500">
-              Showing {firstVisibleRecord}–{lastVisibleRecord} of {filteredSettlements.length} settlements
-            </p>
-            <label className="flex items-center gap-2 text-xs text-slate-500">
-              Rows
-              <select
-                aria-label="Settlements per page"
-                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                onChange={(event) => {
-                  setPageSize(Number(event.currentTarget.value))
-                  setCurrentPage(1)
-                }}
-                value={pageSize}
-              >
-                {pageSizeOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div aria-label="Settlements pagination" className="flex items-center gap-2">
-            <button
-              aria-label="Previous settlement page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span className="min-w-20 text-center text-xs text-slate-500">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              aria-label="Next settlement page"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              type="button"
-            >
-              Next
-            </button>
-          </div>
+        <div className="mt-4">
+          <Pagination
+            ariaLabel="Settlements pagination"
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            onRecordsPerPageChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setCurrentPage(1)
+            }}
+            recordsPerPage={pageSize}
+            recordsPerPageOptions={pageSizeOptions}
+            totalRecords={filteredSettlements.length}
+          />
         </div>
       </section>
 

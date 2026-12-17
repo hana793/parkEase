@@ -31,6 +31,8 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
 import StatCard from '../../components/common/StatCard'
 import {
   ADMIN_ANALYTICS_ASSUMPTIONS,
@@ -40,6 +42,7 @@ import {
 import type { AdminAnalyticsRecord } from '../../data/adminAnalyticsMockData'
 import type { AdminBookingStatus, AdminPaymentStatus } from '../../types/admin.types'
 import { formatCompactCurrency, formatCurrency } from '../../utils/formatCurrency'
+import { downloadCsv } from '../../utils/downloadCsv'
 import { formatDate, getIndiaDateKey } from '../../utils/formatDate'
 
 type BookingStatusFilter = 'All' | AdminBookingStatus
@@ -132,32 +135,14 @@ function formatBookingDate(date: string): string {
   return formatDate(date, { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function escapeCsv(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`
-}
-
-function BookingStatusBadge({ status }: { status: AdminBookingStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${bookingStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
-function PaymentStatusBadge({ status }: { status: AdminPaymentStatus }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${paymentStatusStyles[status]}`}>
-      {status}
-    </span>
-  )
-}
-
 function Reports() {
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [bookingStatus, setBookingStatus] = useState<BookingStatusFilter>('All')
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusFilter>('All')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
   const isDateRangeValid = !dateFrom || !dateTo || dateFrom <= dateTo
 
   const filteredRecords = useMemo(() => {
@@ -194,6 +179,12 @@ function Reports() {
   const analyticsRows = useMemo(
     () => filteredRecords.map(calculateAnalyticsRow),
     [filteredRecords],
+  )
+  const totalPages = Math.max(1, Math.ceil(analyticsRows.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+  const visibleAnalyticsRows = analyticsRows.slice(
+    (safeCurrentPage - 1) * pageSize,
+    safeCurrentPage * pageSize,
   )
 
   const summary = useMemo(() => {
@@ -280,6 +271,7 @@ function Reports() {
     setDateTo('')
     setBookingStatus('All')
     setPaymentStatus('All')
+    setCurrentPage(1)
   }
 
   function exportCsv() {
@@ -350,16 +342,7 @@ function Reports() {
         row.estimatedOwnerPayout,
       ]),
     ]
-    const csv = csvRows.map((row) => row.map(escapeCsv).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `parkease-admin-analytics-${getIndiaDateKey(new Date())}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    downloadCsv(`parkease-admin-analytics-${getIndiaDateKey(new Date())}.csv`, csvRows)
   }
 
   const columns: DataTableColumn<AnalyticsRow>[] = [
@@ -401,12 +384,20 @@ function Reports() {
     {
       key: 'bookingStatus',
       header: 'Booking Status',
-      render: (row) => <BookingStatusBadge status={row.bookingStatus} />,
+      render: (row) => (
+        <StatusBadge className={bookingStatusStyles[row.bookingStatus]}>
+          {row.bookingStatus}
+        </StatusBadge>
+      ),
     },
     {
       key: 'paymentStatus',
       header: 'Payment Status',
-      render: (row) => <PaymentStatusBadge status={row.paymentStatus} />,
+      render: (row) => (
+        <StatusBadge className={paymentStatusStyles[row.paymentStatus]}>
+          {row.paymentStatus}
+        </StatusBadge>
+      ),
     },
     {
       key: 'grossBookingValue',
@@ -566,7 +557,10 @@ function Reports() {
             <input
               aria-label="Search booking records"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setCurrentPage(1)
+              }}
               placeholder="Reference, customer, owner..."
               type="search"
               value={search}
@@ -577,7 +571,10 @@ function Reports() {
             <input
               aria-label="Booking date from"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => setDateFrom(event.target.value)}
+              onChange={(event) => {
+                setDateFrom(event.target.value)
+                setCurrentPage(1)
+              }}
               type="date"
               value={dateFrom}
             />
@@ -587,7 +584,10 @@ function Reports() {
             <input
               aria-label="Booking date through"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => setDateTo(event.target.value)}
+              onChange={(event) => {
+                setDateTo(event.target.value)
+                setCurrentPage(1)
+              }}
               type="date"
               value={dateTo}
             />
@@ -597,7 +597,10 @@ function Reports() {
             <select
               aria-label="Filter by booking status"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => setBookingStatus(event.target.value as BookingStatusFilter)}
+              onChange={(event) => {
+                setBookingStatus(event.target.value as BookingStatusFilter)
+                setCurrentPage(1)
+              }}
               value={bookingStatus}
             >
               {bookingStatusFilters.map((status) => (
@@ -610,7 +613,10 @@ function Reports() {
             <select
               aria-label="Filter by payment status"
               className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => setPaymentStatus(event.target.value as PaymentStatusFilter)}
+              onChange={(event) => {
+                setPaymentStatus(event.target.value as PaymentStatusFilter)
+                setCurrentPage(1)
+              }}
               value={paymentStatus}
             >
               {paymentStatusFilters.map((status) => (
@@ -819,8 +825,19 @@ function Reports() {
           columns={columns}
           emptyMessage="No booking records match your search and filters."
           getRowKey={(row) => row.bookingReference}
-          rows={analyticsRows}
+          rows={visibleAnalyticsRows}
           tableClassName="w-full min-w-[1450px] border-collapse text-left"
+        />
+        <Pagination
+          ariaLabel="Booking analytics records pagination"
+          currentPage={safeCurrentPage}
+          onPageChange={setCurrentPage}
+          onRecordsPerPageChange={(value) => {
+            setPageSize(value)
+            setCurrentPage(1)
+          }}
+          recordsPerPage={pageSize}
+          totalRecords={analyticsRows.length}
         />
         <p className="mt-3 text-xs leading-5 text-slate-500">
           Gross booking value, collected revenue, commission, refunds, and estimated owner payout are separate figures. Estimated owner payout is not a payout record.

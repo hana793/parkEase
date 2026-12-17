@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react'
+import type { TableSortState, TableSortType, TableSortValue } from './tableSorting'
 
 export interface DataTableColumn<Row> {
   key: string
@@ -6,6 +8,8 @@ export interface DataTableColumn<Row> {
   render: (row: Row) => ReactNode
   headerClassName?: string
   cellClassName?: string
+  sortType?: TableSortType
+  sortValue?: (row: Row) => TableSortValue
 }
 
 interface DataTableProps<Row> {
@@ -15,6 +19,8 @@ interface DataTableProps<Row> {
   caption: string
   emptyMessage: string
   tableClassName?: string
+  sortState?: TableSortState | null
+  onSortChange?: (key: string) => void
 }
 
 function DataTable<Row>({
@@ -24,6 +30,8 @@ function DataTable<Row>({
   caption,
   emptyMessage,
   tableClassName = 'w-full min-w-[720px] border-collapse text-left',
+  sortState,
+  onSortChange,
 }: DataTableProps<Row>) {
   return (
     <div className="overflow-x-auto">
@@ -34,10 +42,31 @@ function DataTable<Row>({
             {columns.map((column) => (
               <th
                 className={`pb-3 pr-4 ${column.headerClassName ?? ''}`}
+                aria-sort={column.sortValue && sortState?.key === column.key
+                  ? sortState.direction === 'asc' ? 'ascending' : 'descending'
+                  : column.sortValue ? 'none' : undefined}
                 key={column.key}
                 scope="col"
               >
-                {column.header}
+                {column.sortValue && onSortChange ? (
+                  <button
+                    aria-label={`Sort by ${column.header}${
+                      sortState?.key === column.key
+                        ? `, currently ${sortState.direction === 'asc' ? 'ascending' : 'descending'}`
+                        : ''
+                    }`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded px-1 text-left transition hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    onClick={() => onSortChange(column.key)}
+                    type="button"
+                  >
+                    {column.header}
+                    {sortState?.key === column.key
+                      ? sortState.direction === 'asc'
+                        ? <ArrowUp aria-hidden="true" size={13} />
+                        : <ArrowDown aria-hidden="true" size={13} />
+                      : <ArrowDownUp aria-hidden="true" className="opacity-50" size={13} />}
+                  </button>
+                ) : column.header}
               </th>
             ))}
           </tr>

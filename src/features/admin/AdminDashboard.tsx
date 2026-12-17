@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import StatusBadge from '../../components/common/StatusBadge'
 import {
   Bar,
   BarChart,
@@ -320,11 +321,9 @@ function RecentBookingsTable() {
                   {currencyFormatter.format(booking.amount)}
                 </td>
                 <td className="py-3.5 text-right">
-                  <span
-                    className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${bookingStatusStyles[booking.status]}`}
-                  >
+                  <StatusBadge className={bookingStatusStyles[booking.status]}>
                     {booking.status}
-                  </span>
+                  </StatusBadge>
                 </td>
               </tr>
             ))}

@@ -13,6 +13,9 @@ import {
 } from 'lucide-react'
 import type { DataTableColumn } from '../../components/common/DataTable'
 import DataTable from '../../components/common/DataTable'
+import Pagination from '../../components/common/Pagination'
+import StatusBadge from '../../components/common/StatusBadge'
+import { useTableSorting } from '../../components/common/useTableSorting'
 import StatCard from '../../components/common/StatCard'
 import {
   ADMIN_AUDIT_DEMO_DATASET_NAME,
@@ -24,6 +27,7 @@ import type {
   AdminAuditLogRecord,
   AdminAuditModule,
 } from '../../data/adminAuditLogMockData'
+import { downloadCsv } from '../../utils/downloadCsv'
 import { formatDate, getIndiaDateKey, getIndiaDateKeyDaysAgo } from '../../utils/formatDate'
 
 type ModuleFilter = 'All' | AdminAuditModule
@@ -61,18 +65,6 @@ function formatDateKey(dateKey: string): string {
     month: 'short',
     year: 'numeric',
   })
-}
-
-function escapeCsv(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
-}
-
-function ActivityTypeBadge({ activityType }: { activityType: AdminAuditActivityType }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${activityTypeStyles[activityType]}`}>
-      {activityType === 'Admin Action' ? 'Admin Action · Demo' : 'System Event · Demo'}
-    </span>
-  )
 }
 
 function ActivityDetails({
@@ -123,7 +115,9 @@ function ActivityDetails({
               <h3 className="text-sm font-semibold text-slate-900" id="activity-info-title">
                 Activity information
               </h3>
-              <ActivityTypeBadge activityType={record.activityType} />
+              <StatusBadge className={activityTypeStyles[record.activityType]}>
+                {record.activityType === 'Admin Action' ? 'Admin Action · Demo' : 'System Event · Demo'}
+              </StatusBadge>
             </div>
             <dl className="mt-4 space-y-3">
               <div>
@@ -275,11 +269,7 @@ function AuditLogs() {
     const activityDate = getIndiaDateKey(record.occurredAt)
     return activityDate >= recentStartKey && activityDate <= todayKey
   }).length
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize))
   const pageStartIndex = (currentPage - 1) * pageSize
-  const visibleRecords = filteredRecords.slice(pageStartIndex, pageStartIndex + pageSize)
-  const firstVisibleRecord = filteredRecords.length === 0 ? 0 : pageStartIndex + 1
-  const lastVisibleRecord = Math.min(pageStartIndex + pageSize, filteredRecords.length)
   const hasFilters = Boolean(
     search
       || moduleFilter !== 'All'
@@ -318,7 +308,7 @@ function AuditLogs() {
       'Persistence',
       'Effect',
     ]
-    const rows = filteredRecords.map((record) => [
+    const rows = sortedRows.map((record) => [
       'DEMONSTRATION DATA ONLY',
       record.id,
       record.actor.name,
@@ -336,24 +326,14 @@ function AuditLogs() {
       record.metadata.persistence,
       record.metadata.effect,
     ])
-    const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCsv).join(','))
-      .join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `parkease-audit-logs-demo-${todayKey}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    downloadCsv(`parkease-audit-logs-demo-${todayKey}.csv`, [headers, ...rows])
   }
 
   const columns: DataTableColumn<AdminAuditLogRecord>[] = [
     {
       key: 'id',
       header: 'Log ID',
+      sortValue: (record) => record.id,
       render: (record) => (
         <div>
           <p className="whitespace-nowrap font-semibold text-slate-800">{record.id}</p>
@@ -364,6 +344,7 @@ function AuditLogs() {
     {
       key: 'actor',
       header: 'Admin/User',
+      sortValue: (record) => record.actor.name,
       render: (record) => (
         <div>
           <p className="whitespace-nowrap font-medium text-slate-700">{record.actor.name}</p>
@@ -374,21 +355,25 @@ function AuditLogs() {
     {
       key: 'action',
       header: 'Action',
+      sortValue: (record) => record.action,
       render: (record) => <span className="whitespace-nowrap">{record.action}</span>,
     },
     {
       key: 'module',
       header: 'Module',
+      sortValue: (record) => record.module,
       render: (record) => <span className="whitespace-nowrap">{record.module}</span>,
     },
     {
       key: 'description',
       header: 'Description',
+      sortValue: (record) => record.description,
       render: (record) => <span className="block min-w-56 max-w-sm leading-5">{record.description}</span>,
     },
     {
       key: 'relatedRecordId',
       header: 'Related Record ID',
+      sortValue: (record) => record.relatedRecordId,
       render: (record) => (
         <span className="whitespace-nowrap font-mono text-[11px]">
           {record.relatedRecordId ?? '—'}
@@ -398,12 +383,19 @@ function AuditLogs() {
     {
       key: 'occurredAt',
       header: 'Date and Time',
+      sortType: 'date',
+      sortValue: (record) => record.occurredAt,
       render: (record) => <span className="whitespace-nowrap">{formatAuditTimestamp(record.occurredAt)}</span>,
     },
     {
       key: 'activityType',
       header: 'Activity Type',
-      render: (record) => <ActivityTypeBadge activityType={record.activityType} />,
+      sortValue: (record) => record.activityType,
+      render: (record) => (
+        <StatusBadge className={activityTypeStyles[record.activityType]}>
+          {record.activityType === 'Admin Action' ? 'Admin Action · Demo' : 'System Event · Demo'}
+        </StatusBadge>
+      ),
     },
     {
       key: 'details',
@@ -423,6 +415,14 @@ function AuditLogs() {
       ),
     },
   ]
+
+  const { sortedRows, sortState, toggleSort } = useTableSorting(
+    filteredRecords,
+    columns,
+    () => setCurrentPage(1),
+    { key: 'occurredAt', direction: 'desc' },
+  )
+  const visibleRecords = sortedRows.slice(pageStartIndex, pageStartIndex + pageSize)
 
   const summaryCards = [
     {
@@ -626,7 +626,7 @@ function AuditLogs() {
           <div>
             <h3 className="text-base font-semibold text-[#0F172A]">Audit Log Demonstration Records</h3>
             <p className="mt-1 text-xs leading-5 text-[#64748B]">
-              Showing {firstVisibleRecord}–{lastVisibleRecord} of {filteredRecords.length} matching fictional records
+              Fictional records only; no production audit data is shown.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
@@ -640,46 +640,25 @@ function AuditLogs() {
           columns={columns}
           emptyMessage="No demonstration activity records match your search and filters."
           getRowKey={(record) => record.id}
+          onSortChange={toggleSort}
           rows={visibleRecords}
+          sortState={sortState}
           tableClassName="w-full min-w-[1350px] border-collapse text-left"
         />
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex items-center gap-2 text-xs text-slate-500">
-            Rows
-            <select
-              aria-label="Audit logs per page"
-              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              onChange={(event) => {
-                setPageSize(Number(event.target.value))
-                setCurrentPage(1)
-              }}
-              value={pageSize}
-            >
-              {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
-          <nav aria-label="Audit logs pagination" className="flex items-center justify-end gap-2">
-            <button
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={currentPage <= 1 || filteredRecords.length === 0}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span className="min-w-20 text-center text-xs text-slate-500">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={currentPage >= totalPages || filteredRecords.length === 0}
-              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              type="button"
-            >
-              Next
-            </button>
-          </nav>
+        <div className="mt-4">
+          <Pagination
+            ariaLabel="Audit logs pagination"
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            onRecordsPerPageChange={(nextPageSize) => {
+              setPageSize(nextPageSize)
+              setCurrentPage(1)
+            }}
+            recordsPerPage={pageSize}
+            recordsPerPageOptions={pageSizeOptions}
+            totalRecords={filteredRecords.length}
+          />
         </div>
       </section>
 

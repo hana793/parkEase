@@ -111,11 +111,6 @@ function AdminNavbar({ onSidebarToggle }: AdminNavbarProps) {
     ))
   }
 
-  function closeProfileDropdown() {
-    setOpenDropdown(null)
-    profileButtonRef.current?.focus()
-  }
-
   return (
     <header className="sticky top-0 z-30 flex h-[72px] min-w-0 items-center justify-between border-b border-[#E2E8F0] bg-white px-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -240,12 +235,16 @@ function AdminNavbar({ onSidebarToggle }: AdminNavbarProps) {
               <p className="mt-0.5 text-xs text-slate-500">Super Administrator</p>
             </div>
             <button
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-600"
-              onClick={closeProfileDropdown}
+              aria-disabled="true"
+              className="flex w-full cursor-not-allowed items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-400 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-600"
+              title="Admin profile management is coming soon"
               type="button"
             >
               <UserRound aria-hidden="true" size={17} />
-              My Profile
+              <span className="flex-1">My Profile</span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Coming Soon
+              </span>
             </button>
             <Link
               className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-600"
@@ -256,12 +255,16 @@ function AdminNavbar({ onSidebarToggle }: AdminNavbarProps) {
               Settings
             </Link>
             <button
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-600"
-              onClick={closeProfileDropdown}
+              aria-disabled="true"
+              className="flex w-full cursor-not-allowed items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-400 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-600"
+              title="Sign out is unavailable until authentication is integrated"
               type="button"
             >
               <LogOut aria-hidden="true" size={17} />
-              Sign Out
+              <span className="flex-1">Sign Out</span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Coming Soon
+              </span>
             </button>
             <p className="px-4 pb-1 pt-2 text-[11px] text-slate-400">
               Demonstration interface only
